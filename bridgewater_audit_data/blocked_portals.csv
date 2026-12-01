@@ -4,3 +4,4 @@ logged_at,portal,url,kind,detail
 2026-12-01T05:55:55Z,bridgewaternj.gov,https://www.bridgewaternj.gov/departments/code-enforcement,page_error,Page.goto: net::ERR_CONNECTION_RESET at https://www.bridgewaternj.gov/departments/code-enforcement
 2026-12-01T05:55:57Z,bridgewaternj.gov,https://www.bridgewaternj.gov/departments/engineering,page_error,"Page.goto: Navigation to ""https://www.bridgewaternj.gov/departments/engineering"" is interrupted by another navigation to ""chrome-error://chromewebdata/"""
 2026-12-01T05:58:29Z,bridgewaternj.gov,https://www.bridgewaternj.gov/departments/tax,browser_check_not_cleared,HTTP 200
+2026-12-01T05:58:59Z,bridgewaternj.gov,https://www.bridgewaternj.gov/departments/zoning-department,browser_check_not_cleared,HTTP 200
