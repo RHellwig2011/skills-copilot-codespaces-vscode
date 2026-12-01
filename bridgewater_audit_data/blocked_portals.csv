@@ -1,0 +1,3 @@
+logged_at,portal,url,kind,detail
+2026-12-01T05:54:42Z,www.bridgewaternj.gov,https://www.bridgewaternj.gov/documents/add-document/department-documents/clerk/198-opra-policy-for-processing-voluminous-and-or-high-frequency-requests/file,download_error,APIRequestContext.get: read ECONNRESET
+2026-12-01T05:54:58Z,www.bridgewaternj.gov,https://www.bridgewaternj.gov/documents/add-document/department-documents/clerk/36-opra-request/file,http_403,linked from https://www.bridgewaternj.gov/departments/administrator
