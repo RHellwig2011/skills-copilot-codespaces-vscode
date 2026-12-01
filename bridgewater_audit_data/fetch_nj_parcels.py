@@ -159,8 +159,23 @@ def parse_sr1a(path: Path, year: int) -> int:
                 continue
             try:
                 rec = parser(line.rstrip("\r\n"))
-                row = {"pams_pin": rec.getPAMSpin(), "source_year": year,
-                       **{k: rec.getField(k) for k in rec.fields if k in rec.tags}}
+                row = {"pams_pin": rec.getPAMSpin(), "source_year": year}
+                for k in rec.fields:
+                    if k not in rec.tags:
+                        continue
+                    try:
+                        row[k] = rec.getField(k)
+                    except Exception:           # layout drift: keep the raw characters
+                        row[k] = rec.getFieldRaw(k)
+                # Newer files write the realty transfer fee with an explicit decimal
+                # point in columns 88-97 instead of 9 implied-decimal digits.
+                fee = line[87:97].strip()
+                if "." in fee:
+                    try:
+                        row["realty_transfer_fee"] = float(fee)
+                        row["rtf_error_flag"] = ""
+                    except ValueError:
+                        pass
             except Exception:
                 bad += 1
                 continue
