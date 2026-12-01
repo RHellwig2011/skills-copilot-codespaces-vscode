@@ -7,8 +7,8 @@ ported to Python 3 by setup_tools.sh):
     TaxListParser.TaxListParser    MOD-IV certified tax list records (701 chars)
     SR1AParser.SR1AParser2013      SR1A "Grantor's Listing" sales records (665 chars)
 
-Download mode looks for Somerset / statewide .zip links on the NJ Division of
-Taxation index pages (the file URL pattern changes from year to year, so the
+Download mode looks for the statewide .zip links on the NJ Division of
+Taxation statistical-data page (the file URL pattern changes from year to year, so the
 links are discovered rather than hard-coded). If the State site is blocked, or
 you obtained a file by hand or by OPRA, parse it directly:
 
@@ -46,8 +46,9 @@ import TaxListParser   # noqa: E402
 PORTAL = "nj.gov/treasury/taxation"
 COUNTY_CODE, DISTRICT_CODE = "18", "06"        # Somerset County / Bridgewater Township
 MUNCODE = COUNTY_CODE + DISTRICT_CODE          # 1806
-MODIV_INDEX = "https://www.nj.gov/treasury/taxation/lpt/TaxListSearchPublicWebpage.shtml"
-SR1A_INDEX = "https://www.nj.gov/treasury/taxation/lpt/statdata.shtml"
+# One index page lists both the statewide MOD-IV zips (modiv-YYYY.zip) and the SR1A
+# sales zips (SalesYYYY.zip / YTDSR1AYYYY.zip).
+SR1A_INDEX = MODIV_INDEX = "https://www.nj.gov/treasury/taxation/lpt/statdata.shtml"
 RAW = PARCEL_DIR / "raw"
 
 
@@ -79,30 +80,55 @@ def find_links(session, limiter, index: str, want: re.Pattern, year: int) -> lis
     return sorted(set(out))
 
 
-def extract(content: bytes, dest: Path, name: str) -> list[Path]:
-    dest.mkdir(parents=True, exist_ok=True)
-    if content[:2] != b"PK":
-        p = dest / name
-        p.write_bytes(content)
-        return [p]
-    (dest / name).write_bytes(content)
-    paths = []
-    with zipfile.ZipFile(io.BytesIO(content)) as z:
-        for member in z.namelist():
-            if member.endswith("/"):
+def download(session, limiter, url: str, dest: Path) -> Path | None:
+    """Stream a (possibly several-hundred-MB) file to disk; skip if already there."""
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    if dest.exists() and dest.stat().st_size > 10000:
+        print(f"already downloaded: {dest.name}")
+        return dest
+    limiter.wait()
+    try:
+        with session.get(url, timeout=600, stream=True) as r:
+            if not r.ok:
+                log_block(PORTAL, url, looks_blocked(r.status_code) or f"http_{r.status_code}", "")
+                return None
+            tmp = dest.with_suffix(dest.suffix + ".part")
+            with tmp.open("wb") as f:
+                for chunk in r.iter_content(1 << 20):
+                    f.write(chunk)
+            tmp.rename(dest)
+    except requests.RequestException as e:
+        log_block(PORTAL, url, "request_error", e)
+        return None
+    print(f"downloaded {dest.name} ({dest.stat().st_size / 1e6:.1f} MB)")
+    return dest
+
+
+def members(path: Path):
+    """Yield (name, line-iterator) for each data file, reading zips without extracting."""
+    if not zipfile.is_zipfile(path):
+        with path.open("r", encoding="latin-1", newline="") as f:
+            yield path.name, f
+        return
+    with zipfile.ZipFile(path) as z:
+        for info in z.infolist():
+            if info.is_dir() or info.file_size < 10000 or info.filename.lower().endswith((".pdf", ".xls", ".xlsx", ".doc", ".docx")):
                 continue
-            p = dest / Path(member).name
-            p.write_bytes(z.read(member))
-            paths.append(p)
-    return paths
+            if info.filename.lower().endswith(".zip"):      # nested per-county zips
+                inner = zipfile.ZipFile(io.BytesIO(z.read(info)))
+                for ii in inner.infolist():
+                    if not ii.is_dir() and ii.file_size > 10000:
+                        yield ii.filename, io.TextIOWrapper(inner.open(ii), encoding="latin-1", newline="")
+                continue
+            yield info.filename, io.TextIOWrapper(z.open(info), encoding="latin-1", newline="")
 
 
 def parse_modiv(path: Path, year: int) -> int:
     out = PARCEL_DIR / f"bridgewater_modiv_{year}.csv"
     n = bad = 0
-    with path.open("r", encoding="latin-1", newline="") as f, out.open("w", newline="", encoding="utf-8") as o:
+    with out.open("w", newline="", encoding="utf-8") as o:
         w = None
-        for line in f:
+        for line in (ln for _name, f in members(path) for ln in f):
             if line[:4] != MUNCODE:
                 continue
             try:
@@ -126,9 +152,9 @@ def parse_sr1a(path: Path, year: int) -> int:
     out = PARCEL_DIR / f"bridgewater_sr1a_{year}.csv"
     parser = SR1AParser.SR1AParser if year <= 2012 else SR1AParser.SR1AParser2013
     n = bad = 0
-    with path.open("r", encoding="latin-1", newline="") as f, out.open("w", newline="", encoding="utf-8") as o:
+    with out.open("w", newline="", encoding="utf-8") as o:
         w = None
-        for line in f:
+        for line in (ln for _name, f in members(path) for ln in f):
             if line[:2] != COUNTY_CODE or line[2:4] != DISTRICT_CODE:
                 continue
             try:
@@ -171,23 +197,19 @@ def main():
     for year in args.year:
         jobs = (
             ("modiv", [args.modiv_url] if args.modiv_url else
-             find_links(session, limiter, MODIV_INDEX, re.compile(r"somerset", re.I), year), parse_modiv),
+             find_links(session, limiter, MODIV_INDEX, re.compile(r"mod-?iv", re.I), year), parse_modiv),
             ("sr1a", [args.sr1a_url] if args.sr1a_url else
-             find_links(session, limiter, SR1A_INDEX, re.compile(r"sr-?1a|grantor", re.I), year), parse_sr1a),
+             find_links(session, limiter, SR1A_INDEX, re.compile(r"sr-?1a|sales", re.I), year), parse_sr1a),
         )
         for label, urls, parse in jobs:
             if not urls:
                 print(f"{year} {label}: no download link found — pass --{label}-url or --{label}-file")
-                log_block(PORTAL, MODIV_INDEX if label == "modiv" else SR1A_INDEX, "no_link_found",
-                          f"{label} {year}: export manually")
+                log_block(PORTAL, MODIV_INDEX, "no_link_found", f"{label} {year}: export manually")
                 continue
-            for url in urls:
-                r = get(session, limiter, url)
-                if r is None:
-                    continue
-                for p in extract(r.content, RAW / f"{label}_{year}", url.rsplit("/", 1)[-1]):
-                    if p.suffix.lower() in (".txt", ".dat", "") and p.stat().st_size > 10000:
-                        parse(p, year)
+            for url in urls[:1]:
+                path = download(session, limiter, url, RAW / url.rsplit("/", 1)[-1])
+                if path:
+                    parse(path, year)
 
 
 if __name__ == "__main__":

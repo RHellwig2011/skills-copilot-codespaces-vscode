@@ -24,6 +24,7 @@ import csv
 import hashlib
 import re
 import sys
+import time
 import urllib.robotparser
 from collections import deque
 from pathlib import Path
@@ -46,7 +47,15 @@ DOC_EXTS = (".pdf", ".xls", ".xlsx", ".xlsm", ".csv", ".ods")
 DOC_URL_HINTS = re.compile(
     r"(documentcenter/view|showpublisheddocument|showdocument|/viewfile/|"
     r"/download/|wpdmdl=|/files/|fileticket=|/agendacenter/viewfile|"
-    r"getfile|downloadfile|attachment)", re.I)
+    r"getfile|downloadfile|attachment|/\d+-[^/?#]+/file(?:\?|$))", re.I)
+# Bridgewater runs Joomla + DOCman: the whole library lives under these paths,
+# folders are plain links and every document is served at ".../<id>-<slug>/file".
+LIBRARY_PATHS = re.compile(
+    r"^/(government/(documents|forms|landuse|news|mayor)|documents|"
+    r"departments/(administrator|assessor|clerk|tax|planning|zoning-department|engineering|"
+    r"economic|code-enforcement))(/|$)", re.I)
+DOC_DETAIL = re.compile(r"^/government/(documents|forms)/.*/\d+-[^/]+/?$", re.I)
+GENERIC_TITLE = re.compile(r"^(download|view|open|file|pdf|click here|here|read more)?$", re.I)
 DOC_TYPES = {
     "application/pdf": ".pdf",
     "application/vnd.ms-excel": ".xls",
@@ -75,7 +84,8 @@ CATEGORIES = {
 }
 ALL_KEYWORDS = [k for kws in CATEGORIES.values() for k in kws]
 SKIP_URL = re.compile(
-    r"(mailto:|tel:|javascript:|/login|/signin|/wp-admin|/wp-json|/feed|/cart|"
+    r"(mailto:|tel:|javascript:|/login|/signin|/wp-admin|/wp-json|/feed|/cart|/calendar/|"
+    r"/government/documents/file$|[?&](format|tmpl|print|layout)=|"
     r"\.(jpg|jpeg|png|gif|svg|webp|ico|css|js|mp3|mp4|mov|zip|ics)(\?|$)|"
     r"facebook\.com|twitter\.com|x\.com|instagram\.com|youtube\.com|linkedin\.com)", re.I)
 
@@ -149,7 +159,7 @@ class Crawler:
         self.limiter.wait()
         try:
             r = request.get(url, timeout=30000)
-            if r.ok and "text" in r.headers.get("content-type", "text"):
+            if r.ok and "user-agent" in r.text().lower() and "<html" not in r.text().lower():
                 self.robots.parse(r.text().splitlines())
                 self.robots_loaded = True
                 print(f"robots.txt loaded ({len(r.text())} bytes)")
@@ -198,20 +208,28 @@ class Crawler:
         return ok
 
     # ---------------------------------------------------------------- queue
-    def _enqueue(self, url: str, depth: int, parent: str):
+    def canon(self, url: str) -> str:
+        """Normalise and fold www / bare-host variants onto the start host."""
         url = norm(url)
+        u = urlparse(url)
+        if u.netloc.lower() in self.hosts and u.netloc.lower() != self.host:
+            url = u._replace(netloc=self.host, scheme=urlparse(self.start).scheme).geturl()
+        return url
+
+    def _enqueue(self, url: str, depth: int, parent: str):
+        url = self.canon(url)
         if url in self.seen_pages or SKIP_URL.search(url):
             return
         if urlparse(url).netloc.lower() not in self.hosts:
             return
-        if depth > self.args.max_depth:
+        if depth > self.args.max_depth or DOC_DETAIL.match(urlparse(url).path):
             return
         self.seen_pages.add(url)
         self.queue.append((url, depth, parent))
 
     # ---------------------------------------------------------------- download
     def download(self, request, url: str, title: str, page_url: str):
-        url = norm(url)
+        url = self.canon(url)
         if url in self.seen_docs or SKIP_URL.search(url):
             return
         self.seen_docs.add(url)
@@ -219,10 +237,16 @@ class Crawler:
             return
         if urlparse(url).netloc.lower() in self.hosts and not self.allowed(url):
             return
-        self.limiter.wait()
-        try:
-            r = request.get(url, timeout=120000, headers={"Referer": page_url})
-        except PWError as e:
+        r, e = None, None
+        for attempt in range(3):            # dropped connections are retried, politely
+            self.limiter.wait()
+            try:
+                r = request.get(url, timeout=180000, headers={"Referer": page_url})
+                break
+            except PWError as exc:
+                e = exc
+                time.sleep(5 * (attempt + 1))
+        if r is None:
             self.stats["errors"] += 1
             kind = "network_denied" if "403" in str(e) or "tunnel" in str(e).lower() else "download_error"
             log_block(urlparse(url).netloc, url, kind, str(e).splitlines()[0])
@@ -265,6 +289,9 @@ class Crawler:
         (PDF_DIR / fname).write_bytes(body)
         self.hashes[sha] = fname
         title = re.sub(r"\s+", " ", title or "").strip()
+        if GENERIC_TITLE.match(title):      # DOCman buttons say "Download": use the slug
+            m2 = re.search(r"/\d+-([^/]+)/file", urlparse(url).path)
+            title = (m2[1].replace("-", " ") if m2 else Path(base).stem.replace("_", " ")).strip()
         self._record({
             "filename": fname, "source_url": url, "found_on_page": page_url,
             "title": title or stem.replace("_", " "),
@@ -276,6 +303,16 @@ class Crawler:
         })
         self.stats["downloaded"] += 1
         print(f"  [{self.stats['downloaded']:>5}] {fname}  ({len(body)//1024} KB)")
+
+    @staticmethod
+    def _clear_check(page):
+        for _ in range(10):
+            try:
+                if "moment" not in page.title().lower():
+                    return
+            except PWError:
+                pass
+            page.wait_for_timeout(3000)
 
     # ---------------------------------------------------------------- crawl
     def run(self):
@@ -296,6 +333,14 @@ class Crawler:
                       lambda route: route.abort())
             page = ctx.new_page()
             request = ctx.request
+            # Visit the start page first so the session passes the host's automatic
+            # browser check before robots.txt and the sitemaps are requested.
+            self.limiter.wait()
+            try:
+                page.goto(self.start, wait_until="domcontentloaded", timeout=45000)
+                self._clear_check(page)
+            except PWError:
+                pass
             self._load_robots(request)
             self.seen_pages.add(norm(self.start))
             self.queue.appendleft((norm(self.start), 0, ""))
@@ -331,7 +376,17 @@ class Crawler:
                     page.wait_for_load_state("networkidle", timeout=4000)
                 except PWError:
                     pass
+                # The host shows an automatic "One moment, please..." browser check that
+                # reloads itself; give it time to finish like any visitor's browser would.
+                self._clear_check(page)
                 html = page.content()
+                if "one moment, please" in html[:3000].lower():
+                    self.stats["blocked"] += 1
+                    log_block(PORTAL, url, "browser_check_not_cleared", f"HTTP {status}")
+                    if depth == 0:
+                        print("Start page stuck on browser check — aborting crawl.")
+                        break
+                    continue
                 kind = looks_blocked(status, html if status and status >= 400 or len(html) < 20000 else "")
                 if kind:
                     self.stats["blocked"] += 1
@@ -357,7 +412,7 @@ class Crawler:
                     if is_doc_url(href):
                         ndocs += 1
                         self.download(request, href, text, url)
-                    elif depth == 0 or relevant(href, text):
+                    elif relevant(href, text) or LIBRARY_PATHS.match(urlparse(href).path):
                         self._enqueue(href, depth + 1, url)
                     # children of an already-relevant page (e.g. year archives)
                     elif relevant(url, "") and depth < self.args.max_depth:

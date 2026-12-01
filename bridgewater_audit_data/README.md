@@ -12,7 +12,7 @@ Bridgewater Township (Somerset County, NJ) into searchable CSVs.
 | tools | `setup_tools.sh` | clones `hderyke/state-level-campaign-finance` and `johnjreiser/NJParcelTools` into `../tools/`, ports the parcel parsers to Python 3 | `../tools/` |
 | crawl | `crawl_bridgewater.py` | `www.bridgewaternj.gov` (finance, budgets, audits, council agendas/minutes, resolutions, ordinances, planning/zoning) | `bridgewater_pdfs/` + `download_manifest.csv` |
 | ELEC | `scrape_elec_bridgewater.py` | `www.njelecefilesearch.com` JSON API, filtered to Bridgewater / Somerset / named officials | `elec_campaign/*.csv` |
-| parcels | `fetch_nj_parcels.py` | NJ Division of Taxation MOD-IV + SR1A, filtered to municipality 1806 | `nj_parcels/*.csv` |
+| parcels | `fetch_nj_parcels.py` | NJ Division of Taxation statewide MOD-IV + SR1A zips (statdata.shtml), filtered to municipality 1806 | `nj_parcels/*.csv` |
 | parse | `parse_pdfs_to_csv.py` | everything in `bridgewater_pdfs/` | `processed_csv/*.csv` |
 | report | `build_inventory.py` | all of the above | `INVENTORY.md` |
 
@@ -29,4 +29,8 @@ Notes
 * Bill-list extraction is heuristic: check `raw_line` in `bills_list_items.csv` before
   relying on a parsed vendor/amount.
 * Required outbound hosts: `www.bridgewaternj.gov`, `www.njelecefilesearch.com`,
-  `www.nj.gov` (plus any document host the township links to).
+  `www.nj.gov`.
+* bridgewaternj.gov is Joomla + DOCman: documents live under `/government/documents/` and are
+  served at `.../<id>-<slug>/file`. The host shows an automatic "One moment, please..." browser
+  check that clears by itself in the headless browser; the crawler waits for it.
+* The State redacts owner, grantor and grantee names in the public MOD-IV and SR1A files.

@@ -7,3 +7,4 @@ __pycache__/
 !/bridgewater_audit_data/bridgewater_pdfs/download_manifest.csv
 /bridgewater_audit_data/nj_parcels/raw/
 /bridgewater_audit_data/processed_csv/pdf_text_pages.csv
+/bridgewater_audit_data/logs/
