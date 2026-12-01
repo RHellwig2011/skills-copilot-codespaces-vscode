@@ -133,6 +133,7 @@ class Crawler:
                       "blocked": 0, "robots_skipped": 0}
         self.robots = urllib.robotparser.RobotFileParser()
         self.robots_loaded = False
+        self.held = 0
         ensure_dirs()
         self._load_manifest()
 
@@ -381,12 +382,27 @@ class Crawler:
                 self._clear_check(page)
                 html = page.content()
                 if "one moment, please" in html[:3000].lower():
+                    # The host is holding this session on its wait page. Back off for a
+                    # minute and try the page once more; if several pages in a row stay
+                    # held, stop and report it rather than push against the block.
+                    print(f"  wait page held on {url} — backing off 60 s")
+                    page.wait_for_timeout(60000)
+                    try:
+                        resp = page.goto(url, wait_until="domcontentloaded", timeout=45000)
+                        self._clear_check(page)
+                        html = page.content()
+                        status = resp.status if resp else status
+                    except PWError:
+                        pass
+                if "one moment, please" in html[:3000].lower():
                     self.stats["blocked"] += 1
+                    self.held += 1
                     log_block(PORTAL, url, "browser_check_not_cleared", f"HTTP {status}")
-                    if depth == 0:
-                        print("Start page stuck on browser check — aborting crawl.")
+                    if depth == 0 or self.held >= 3:
+                        print("Session held on the host's browser check — stopping crawl.")
                         break
                     continue
+                self.held = 0
                 kind = looks_blocked(status, html if status and status >= 400 or len(html) < 20000 else "")
                 if kind:
                     self.stats["blocked"] += 1
