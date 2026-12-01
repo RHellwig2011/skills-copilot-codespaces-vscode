@@ -33,6 +33,11 @@ from urllib.parse import urljoin
 
 import requests
 
+try:                                 # some State zips (e.g. modiv-2023) use Deflate64,
+    import zipfile_deflate64  # noqa: F401  which the standard library cannot read
+except ImportError:
+    pass
+
 from _audit_common import (PARCEL_DIR, TOOLS_DIR, USER_AGENT, RateLimiter, ensure_dirs,
                            log_block, looks_blocked)
 

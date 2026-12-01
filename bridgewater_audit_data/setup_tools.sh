@@ -5,7 +5,7 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TOOLS="$HERE/../tools"
 mkdir -p "$TOOLS" "$HERE"/{bridgewater_pdfs,elec_campaign,nj_parcels,processed_csv}
 
-python3 -m pip install -q playwright pandas pdfplumber beautifulsoup4 requests openpyxl xlrd tqdm
+python3 -m pip install -q playwright pandas pdfplumber beautifulsoup4 requests openpyxl xlrd tqdm zipfile-deflate64
 # Only download a browser if no pre-installed Chromium exists.
 [ -e /opt/pw-browsers/chromium ] || python3 -m playwright install chromium
 

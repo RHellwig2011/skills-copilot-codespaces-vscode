@@ -133,8 +133,12 @@ def main():
                     ent["matched_on"] = "committee_name_or_location"
                 else:
                     continue
-                entities[(ent["eid"], ent["name"], ent["election_year"], ent["election_type"])] = ent
-                hits += 1
+                # The non-PAC-only=false listing returns candidates too; keep the
+                # candidate-pass record so entity_kind / matched_on stay accurate.
+                key = (ent["eid"], ent["name"], ent["election_year"], ent["election_type"])
+                if key not in entities:
+                    entities[key] = ent
+                    hits += 1
             print(f"{year} {kind:<9} listed={len(rows):>5} matched={hits}")
 
     ents = sorted(entities.values(), key=lambda e: (e["election_year"], e["name"]))
