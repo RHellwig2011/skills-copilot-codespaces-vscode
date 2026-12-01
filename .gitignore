@@ -1,0 +1,10 @@
+# third-party tools are cloned by bridgewater_audit_data/setup_tools.sh
+/tools/
+__pycache__/
+# bulk downloads stay local; manifests and parsed CSVs are tracked
+/bridgewater_audit_data/bridgewater_pdfs/*
+!/bridgewater_audit_data/bridgewater_pdfs/.gitkeep
+!/bridgewater_audit_data/bridgewater_pdfs/download_manifest.csv
+/bridgewater_audit_data/nj_parcels/raw/
+/bridgewater_audit_data/processed_csv/pdf_text_pages.csv
+/bridgewater_audit_data/logs/

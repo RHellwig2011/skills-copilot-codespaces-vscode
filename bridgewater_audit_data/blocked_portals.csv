@@ -1,0 +1,14 @@
+logged_at,portal,url,kind,detail
+2026-12-01T05:54:42Z,www.bridgewaternj.gov,https://www.bridgewaternj.gov/documents/add-document/department-documents/clerk/198-opra-policy-for-processing-voluminous-and-or-high-frequency-requests/file,download_error,APIRequestContext.get: read ECONNRESET
+2026-12-01T05:54:58Z,www.bridgewaternj.gov,https://www.bridgewaternj.gov/documents/add-document/department-documents/clerk/36-opra-request/file,http_403,linked from https://www.bridgewaternj.gov/departments/administrator
+2026-12-01T05:55:55Z,bridgewaternj.gov,https://www.bridgewaternj.gov/departments/code-enforcement,page_error,Page.goto: net::ERR_CONNECTION_RESET at https://www.bridgewaternj.gov/departments/code-enforcement
+2026-12-01T05:55:57Z,bridgewaternj.gov,https://www.bridgewaternj.gov/departments/engineering,page_error,"Page.goto: Navigation to ""https://www.bridgewaternj.gov/departments/engineering"" is interrupted by another navigation to ""chrome-error://chromewebdata/"""
+2026-12-01T05:58:29Z,bridgewaternj.gov,https://www.bridgewaternj.gov/departments/tax,browser_check_not_cleared,HTTP 200
+2026-12-01T05:58:59Z,bridgewaternj.gov,https://www.bridgewaternj.gov/departments/zoning-department,browser_check_not_cleared,HTTP 200
+2026-12-01T05:59:30Z,bridgewaternj.gov,https://www.bridgewaternj.gov/government/forms/residents/township-maps,browser_check_not_cleared,HTTP 200
+2026-12-01T06:02:40Z,bridgewaternj.gov,https://www.bridgewaternj.gov/mayor-and-council-pages/303-councilman-michael-kirsh-biographical-facts,page_error,Page.goto: net::ERR_CONNECTION_RESET at https://www.bridgewaternj.gov/mayor-and-council-pages/303-councilman-michael-kirsh-biographical-facts
+2026-12-01T06:02:41Z,bridgewaternj.gov,https://www.bridgewaternj.gov/government/meeting-documents,page_error,"Page.goto: Navigation to ""https://www.bridgewaternj.gov/government/meeting-documents"" is interrupted by another navigation to ""chrome-error://chromewebdata/"""
+2026-12-01T06:07:46Z,bridgewaternj.gov,https://www.bridgewaternj.gov/government/documents/resident-forms/financial-documents/2021,browser_check_not_cleared,HTTP 200
+2026-12-01T06:09:47Z,bridgewaternj.gov,https://www.bridgewaternj.gov/government/documents/resident-forms/financial-documents/2020,browser_check_not_cleared,HTTP 200
+2026-12-01T06:11:48Z,bridgewaternj.gov,https://www.bridgewaternj.gov/government/documents/employment-opportunities,browser_check_not_cleared,HTTP 200
+2026-12-01T07:41:27Z,nj.gov/treasury/taxation,https://www.nj.gov/treasury/taxation/lpt/statdata.shtml,no_link_found,modiv 2020: export manually
